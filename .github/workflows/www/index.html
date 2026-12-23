@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attendance Tracker</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --total-bg: #172554;
+      --grand-bg: #064e3b;
+      --sticky-w: 165px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h1 { font-size: 16px; margin: 0; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    select, input, button {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+    button { cursor: pointer; background: #0284c7; border-color: #0284c7; font-weight: 600; }
+    button.secondary { background: var(--bg); border-color: var(--border); font-weight: 500; }
+    .table-wrap {
+      overflow: auto;
+      max-height: calc(100vh - 64px);
+      width: 100%;
+    }
+    table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: max-content;
+      font-size: 12px;
+    }
+    th, td {
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 5px 6px;
+      text-align: center;
+      min-width: 44px;
+      background: var(--bg);
+    }
+    .emp-col {
+      text-align: left;
+      min-width: var(--sticky-w);
+      max-width: var(--sticky-w);
+      position: sticky;
+      left: 0;
+      z-index: 20;
+      background: #111827;
+    }
+    .emp-name {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .emp-id { font-size: 10px; color: var(--muted); }
+    .freeze-rows thead tr th {
+      position: sticky;
+      z-index: 25;
+      background: #1e293b;
+    }
+    .freeze-rows thead tr:nth-child(1) th { top: 0; }
+    .freeze-rows thead tr:nth-child(2) th { top: 28px; }
+    .freeze-rows thead tr.emp-col { z-index: 35; }
+    .freeze-rows tfoot tr td {
+      position: sticky;
+      bottom: 0;
+      z-index: 25;
+      background: #0f172a;
+      font-weight: 700;
+    }
+    .total-col { background: var(--total-bg) !important; font-weight: 700; min-width: 56px; }
+    .grand-col { background: var(--grand-bg) !important; font-weight: 700; min-width: 66px; }
+    .cell-input {
+      width: 40px;
+      padding: 3px 2px;
+      text-align: center;
+      font-size: 12px;
+      background: transparent;
+      color: var(--text);
+      border: 1px solid transparent;
+      border-radius: 4px;
+    }
+    .cell-input:focus { outline: none; border-color: var(--accent); background: #0f172a; }
+    .hide-id .emp-id { display: none; }
+    .unfreeze-cols .emp-col { position: static; }
+    @media (max-width: 640px) {
+      :root { --sticky-w: 126px; }
+      h1 { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Attendance Tracker</h1>
+    <div class="controls">
+      <select id="monthSel"></select>
+      <input id="yearInp" type="number" value="2026" style="width:74px" />
+      <input id="searchInp" type="search" placeholder="Search staff..." style="width:125px" />
+      <button id="freezeRowsBtn" class="secondary">Freeze Rows: OFF</button>
+      <button id="colModeBtn" class="secondary">Cols: Compact</button>
+      <button id="exportBtn">Export CSV</button>
+    </div>
+  </header>
+
+  <div class="table-wrap" id="tableWrap">
+    <table id="grid" class="hide-id">
+      <thead></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+  </div>
+
+  <script>
+    const EMPLOYEES = [
+      { id: 550101, name: "Mohammad Ikram Razzaq" },
+      { id: 550675, name: "Muhammad Aslam" },
+      { id: 551839, name: "Muhammad Ebad Saeed" },
+      { id: 772465, name: "Siraj" },
+      { id: 552509, name: "Waleed Haider" },
+      { id: 551882, name: "Muhammad Hasham" },
+      { id: 772471, name: "Farhan Raza" },
+      { id: 771298, name: "Mubashir Khan" },
+      { id: 551107, name: "Farhan Ahmed" },
+      { id: 550681, name: "Muhammad Nawaz" },
+      { id: 550413, name: "Muhammad Waqar Safdar" },
+      { id: 551204, name: "Noman Ahmed" },
+      { id: 551840, name: "Waleed Ahmed" },
+      { id: 771283, name: "Muhammad Hanzala" },
+      { id: 552592, name: "Anus Ahmed" },
+      { id: 771536, name: "Muhammad Sarim Sami" },
+      { id: 771582, name: "Waris Ali" },
+      { id: 772502, name: "Zeeshan Ali" },
+      { id: 772140, name: "Wasif Khan" },
+      { id: 772375, name: "Muhammad Taha Salahuddin" },
+      { id: 772401, name: "Khanghar Muhammad Qureshi" },
+      { id: 771832, name: "Muhammad Umar" },
+      { id: 772345, name: "Muhammad Raheel Shah" },
+      { id: 772415, name: "Muhammad Shazil" },
+      { id: 772411, name: "Yadan Khan" },
+      { id: 772406, name: "Muhammad Ali" },
+      { id: 552593, name: "Sikandar Ali" },
+      { id: 550690, name: "Sami Ahmed" },
+      { id: 772455, name: "Muhammad Sohail" },
+      { id: 772456, name: "Ahmed" }
+    ];
+
+    const MONTHS = [
+      "January","February","March","April","May","June",
+      "July","August","September","October","November","December"
+    ];
+
+    const monthSel = document.getElementById("monthSel");
+    const yearInp = document.getElementById("yearInp");
+    const searchInp = document.getElementById("searchInp");
+    const freezeRowsBtn = document.getElementById("freezeRowsBtn");
+    const colModeBtn = document.getElementById("colModeBtn");
+    const exportBtn = document.getElementById("exportBtn");
+    const grid = document.getElementById("grid");
+
+    MONTHS.forEach((m, i) => {
+      const opt = document.createElement("option");
+      opt.value = i;
+      opt.textContent = m;
+      if (i === 11) opt.selected = true; // December default
+      monthSel.appendChild(opt);
+    });
+
+    let colMode = 0; // 0: Compact, 1: ID+Name, 2: Unfrozen
+    let freezeRows = false;
+
+    function storageKey() {
+      return `att_${yearInp.value}_${monthSel.value}`;
+    }
+
+    function loadData() {
+      try { return JSON.parse(localStorage.getItem(storageKey()) || "{}"); }
+      catch { return {}; }
+    }
+
+    function saveData(data) {
+      localStorage.setItem(storageKey(), JSON.stringify(data));
+    }
+
+    function buildWeeks(year, monthIdx) {
+      const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+      const weeks = [];
+      let cur = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dt = new Date(year, monthIdx, d);
+        cur.push({ d, dow: dt.getDay(), label: dt.toLocaleDateString("en-US", { weekday: "short" }) });
+        if (dt.getDay() === 0 || d === daysInMonth) { // Sunday or month end
+          weeks.push(cur);
+          cur = [];
+        }
+      }
+      return weeks;
+    }
+
+    function calcCellScore(val) {
+      const v = String(val || "").trim().toUpperCase();
+      if (!v) return 0;
+      if (v === "P") return 12;
+      const num = Number(v);
+      return Number.isFinite(num) ? num : 0;
+    }
+
+    function render() {
+      const year = Number(yearInp.value) || 2026;
+      const monthIdx = Number(monthSel.value);
+      const q = searchInp.value.trim().toLowerCase();
+      const data = loadData();
+      const weeks = buildWeeks(year, monthIdx);
+
+      const thead = grid.querySelector("thead");
+      const tbody = grid.querySelector("tbody");
+      const tfoot = grid.querySelector("tfoot");
+
+      const r1 = document.createElement("tr");
+      const r2 = document.createElement("tr");
+
+      const thEmp = document.createElement("th");
+      thEmp.className = "emp-col";
+      thEmp.rowSpan = 2;
+      thEmp.textContent = "Employee";
+      r1.appendChild(thEmp);
+
+      weeks.forEach((wk, wIdx) => {
+        wk.forEach(dayObj => {
+          const thD = document.createElement("th");
+          thD.textContent = dayObj.d;
+          r1.appendChild(thD);
+
+          const thW = document.createElement("th");
+          thW.textContent = dayObj.label;
+          r2.appendChild(thW);
+        });
+        const thTot = document.createElement("th");
+        thTot.className = "total-col";
+        thTot.rowSpan = 2;
+        thTot.textContent = `W${wIdx + 1} Total`;
+        r1.appendChild(thTot);
+      });
+
+      const thGrand = document.createElement("th");
+      thGrand.className = "grand-col";
+      thGrand.rowSpan = 2;
+      thGrand.textContent = "Grand Total";
+      r1.appendChild(thGrand);
+
+      thead.innerHTML = "";
+      thead.appendChild(r1);
+      thead.appendChild(r2);
+
+      tbody.innerHTML = "";
+      const filtered = EMPLOYEES.filter(e =>
+        !q || e.name.toLowerCase().includes(q) || String(e.id).includes(q)
+      );
+
+      filtered.forEach(emp => {
+        const tr = document.createElement("tr");
+        const tdEmp = document.createElement("td");
+        tdEmp.className = "emp-col";
+        tdEmp.innerHTML = `<div class="emp-name">${emp.name}</div><div class="emp-id">${emp.id}</div>`;
+        tr.appendChild(tdEmp);
+
+        let grand = 0;
+        const weekTotalCells = [];
+
+        weeks.forEach(wk => {
+          let wSum = 0;
+          wk.forEach(dayObj => {
+            const key = `${emp.id}_${dayObj.d}`;
+            const val = data[key] || "";
+            wSum += calcCellScore(val);
+
+            const td = document.createElement("td");
+            const inp = document.createElement("input");
+            inp.className = "cell-input";
+            inp.value = val;
+            inp.addEventListener("change", () => {
+              const latest = loadData();
+              const clean = inp.value.trim();
+              if (clean) latest[key] = clean;
+              else delete latest[key];
+              saveData(latest);
+              render();
+            });
+            td.appendChild(inp);
+            tr.appendChild(td);
+          });
+          grand += wSum;
+          const tdTot = document.createElement("td");
+          tdTot.className = "total-col";
+          tdTot.textContent = wSum;
+          weekTotalCells.push(tdTot);
+          tr.appendChild(tdTot);
+        });
+
+        const tdGrand = document.createElement("td");
+        tdGrand.className = "grand-col";
+        tdGrand.textContent = grand;
+        tr.appendChild(tdGrand);
+        tbody.appendChild(tr);
+      });
+
+      // Present / Absent footer
+      tfoot.innerHTML = "";
+      const trP = document.createElement("tr");
+      const trA = document.createElement("tr");
+      trP.innerHTML = `<td class="emp-col">Present Members</td>`;
+      trA.innerHTML = `<td class="emp-col">Absent Members</td>`;
+
+      let grandP = 0, grandA = 0;
+      weeks.forEach(wk => {
+        let wP = 0, wA = 0;
+        wk.forEach(dayObj => {
+          let p = 0, a = 0;
+          EMPLOYEES.forEach(emp => {
+            const v = String(data[`${emp.id}_${dayObj.d}`] || "").trim().toUpperCase();
+            if (v === "P" || (!Number.isNaN(Number(v)) && Number(v) > 0)) p++;
+            if (v === "A") a++;
+          });
+          wP += p; wA += a;
+          trP.innerHTML += `<td>${p || ""}</td>`;
+          trA.innerHTML += `<td>${a || ""}</td>`;
+        });
+        grandP += wP; grandA += wA;
+        trP.innerHTML += `<td class="total-col">${wP}</td>`;
+        trA.innerHTML += `<td class="total-col">${wA}</td>`;
+      });
+      trP.innerHTML += `<td class="grand-col">${grandP}</td>`;
+      trA.innerHTML += `<td class="grand-col">${grandA}</td>`;
+      tfoot.appendChild(trP);
+      tfoot.appendChild(trA);
+    }
+
+    freezeRowsBtn.addEventListener("click", () => {
+      freezeRows = !freezeRows;
+      grid.classList.toggle("freeze-rows", freezeRows);
+      freezeRowsBtn.textContent = `Freeze Rows: ${freezeRows ? "ON" : "OFF"}`;
+    });
+
+    colModeBtn.addEventListener("click", () => {
+      colMode = (colMode + 1) % 3;
+      grid.classList.toggle("hide-id", colMode === 0);
+      grid.classList.toggle("unfreeze-cols", colMode === 2);
+      const labels = ["Cols: Compact", "Cols: ID+Name", "Cols: Unfrozen"];
+      colModeBtn.textContent = labels[colMode];
+    });
+
+    exportBtn.addEventListener("click", () => {
+      const rows = [];
+      grid.querySelectorAll("tr").forEach(tr => {
+        const cols = [...tr.children].map(td => {
+          const inp = td.querySelector("input");
+          const txt = inp ? inp.value : td.textContent;
+          return `"${String(txt || "").replace(/"/g, '""')}"`;
+        });
+        rows.push(cols.join(","));
+      });
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `attendance_${yearInp.value}_${Number(monthSel.value) + 1}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    [monthSel, yearInp, searchInp].forEach(el => el.addEventListener("input", render));
+    render();
+  </script>
+</body>
+</html>
